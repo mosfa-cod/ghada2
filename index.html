@@ -1,0 +1,211 @@
+ <!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>أكاديمية مستر سبارك التعليمية</title>
+    <style>
+        :root { --primary: #1a73e8; --bg: #f8f9fa; }
+        body { 
+            font-family: 'Segoe UI', Tahoma, sans-serif; 
+            background: var(--bg); 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            height: 100vh; 
+            margin: 0; 
+        }
+        .chat-card { 
+            width: 450px; 
+            height: 600px; 
+            background: white; 
+            border-radius: 20px; 
+            box-shadow: 0 10px 30px rgba(0,0,0,0.15); 
+            display: flex; 
+            flex-direction: column; 
+            overflow: hidden; 
+            border: 1px solid #ddd;
+        }
+        .header { 
+            background: var(--primary); 
+            color: white; 
+            padding: 20px; 
+            text-align: center; 
+            font-size: 1.5rem; 
+            font-weight: bold; 
+        }
+        #chat-box { 
+            flex: 1; 
+            padding: 20px; 
+            overflow-y: auto; 
+            display: flex; 
+            flex-direction: column; 
+            gap: 12px; 
+            background: #ffffff; 
+        }
+        .msg { 
+            padding: 12px 16px; 
+            border-radius: 15px; 
+            max-width: 80%; 
+            font-size: 1rem; 
+            line-height: 1.5; 
+            word-wrap: break-word;
+        }
+        .user { 
+            align-self: flex-start; 
+            background: #e3f2fd; 
+            color: #0d47a1; 
+            border-bottom-right-radius: 2px; 
+        }
+        .bot { 
+            align-self: flex-end; 
+            background: #f1f3f4; 
+            color: #202124; 
+            border-bottom-left-radius: 2px; 
+        }
+        .input-area { 
+            padding: 15px; 
+            display: flex; 
+            gap: 8px; 
+            background: white; 
+            border-top: 1px solid #eee; 
+        }
+        input { 
+            flex: 1; 
+            padding: 12px; 
+            border: 2px solid #dfe1e5; 
+            border-radius: 12px; 
+            outline: none; 
+        }
+        button { 
+            background: var(--primary); 
+            color: white; 
+            border: none; 
+            padding: 0 20px; 
+            border-radius: 10px; 
+            cursor: pointer; 
+            font-weight: bold; 
+        }
+        .spark-img {
+            width: 100%;
+            border-radius: 10px;
+            margin-top: 10px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+    </style>
+</head>
+<body>
+
+<div class="chat-card">
+    <div class="header">✨ مستر سبارك التعليمي ✨</div>
+    <div id="chat-box">
+        <div class="msg bot">مرحباً يا بطل! أنا مستر سبارك. أرسل لي أي كلمة إنجليزية وسأقوم بشرحها لك بالصور! 🚀</div>
+    </div>
+    <div class="input-area">
+        <input type="text" id="user-input" placeholder="اكتب الكلمة هنا (مثلاً: Apple)..." onkeypress="if(event.key==='Enter') sendMessage()">
+        <button onclick="sendMessage()" id="send-btn">إرسال</button>
+    </div>
+</div>
+
+<script>
+    const apiKey = ""; // يتم تعيينه تلقائياً من قبل النظام
+    
+    // استخدام النموذج المعتمد للبيئة الحالية
+    const TEXT_MODEL = "gemini-2.5-flash-preview-09-2025";
+    const IMAGE_MODEL = "imagen-4.0-generate-001";
+
+    // وظيفة الانتظار الأسي للمحاولة مرة أخرى عند الفشل
+    async function fetchWithRetry(url, options, maxRetries = 5) {
+        let delay = 1000;
+        for (let i = 0; i < maxRetries; i++) {
+            try {
+                const response = await fetch(url, options);
+                if (response.ok) return await response.json();
+                if (response.status === 429 || response.status >= 500) {
+                    await new Promise(res => setTimeout(res, delay));
+                    delay *= 2;
+                } else {
+                    const errorData = await response.json();
+                    throw new Error(errorData.error?.message || "فشل الطلب");
+                }
+            } catch (err) {
+                if (i === maxRetries - 1) throw err;
+                await new Promise(res => setTimeout(res, delay));
+                delay *= 2;
+            }
+        }
+    }
+
+    async function sendMessage() {
+        const input = document.getElementById('user-input');
+        const btn = document.getElementById('send-btn');
+        const text = input.value.trim();
+
+        if (!text) return;
+
+        appendMessage('user', text);
+        input.value = '';
+        btn.disabled = true;
+
+        const botMsgId = "bot-" + Date.now();
+        appendMessage('bot', "جاري التحضير يا بطل... ⏳", botMsgId);
+
+        try {
+            // الخطوة 1: الحصول على النصوص من Gemini
+            const textUrl = `https://generativelanguage.googleapis.com/v1beta/models/${TEXT_MODEL}:generateContent?key=${apiKey}`;
+            const textPayload = {
+                contents: [{ parts: [{ text: `أنت مستر سبارك، معلم أطفال مرح. اشرح كلمة "${text}" باللغة العربية مع ذكر جملة إنجليزية بسيطة جداً.` }] }]
+            };
+
+            const textData = await fetchWithRetry(textUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(textPayload)
+            });
+
+            const aiText = textData.candidates?.[0]?.content?.parts?.[0]?.text || "لم أستطع الحصول على رد نصي.";
+            const botElement = document.getElementById(botMsgId);
+            botElement.innerHTML = aiText.replace(/\n/g, '<br>');
+
+            // الخطوة 2: توليد الصورة من Imagen
+            const imageUrl = `https://generativelanguage.googleapis.com/v1beta/models/${IMAGE_MODEL}:predict?key=${apiKey}`;
+            const imagePayload = {
+                instances: [{ prompt: `Friendly 3D cartoon character or illustration for children representing the word: ${text}` }],
+                parameters: { sampleCount: 1 }
+            };
+
+            const imageData = await fetchWithRetry(imageUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(imagePayload)
+            });
+
+            if (imageData.predictions?.[0]?.bytesBase64Encoded) {
+                const imgTag = document.createElement('img');
+                imgTag.src = `data:image/png;base64,${imageData.predictions[0].bytesBase64Encoded}`;
+                imgTag.className = 'spark-img';
+                botElement.appendChild(imgTag);
+            }
+
+        } catch (err) {
+            console.error(err);
+            const botElement = document.getElementById(botMsgId);
+            botElement.innerHTML = `❌ عذراً يا بطل، حدث خطأ: ${err.message}`;
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    function appendMessage(type, content, id = null) {
+        const box = document.getElementById('chat-box');
+        const div = document.createElement('div');
+        div.className = "msg " + type;
+        if(id) div.id = id;
+        div.innerHTML = content.replace(/\n/g, '<br>');
+        box.appendChild(div);
+        box.scrollTop = box.scrollHeight;
+    }
+</script>
+
+</body>
+</html>
